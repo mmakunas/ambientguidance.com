@@ -23,10 +23,41 @@ async function decryptUrl(code) {
     return new TextDecoder().decode(plaintext);
 }
 
+const storage = {
+    get(key) {
+        try {
+            return sessionStorage.getItem(key);
+        } catch {
+            return null;
+        }
+    },
+    set(key, value) {
+        try {
+            sessionStorage.setItem(key, value);
+        } catch {}
+    },
+    remove(key) {
+        try {
+            sessionStorage.removeItem(key);
+        } catch {}
+    },
+};
+
+function isHttpsUrl(value) {
+    if (typeof value !== 'string' || !/^https:\/\/\S+$/.test(value)) return false;
+    try {
+        return new URL(value).protocol === 'https:';
+    } catch {
+        return false;
+    }
+}
+
 function unlock(url) {
+    if (!isHttpsUrl(url)) return false;
     document.getElementById('cta-link').href = url;
     document.getElementById('gate-locked').hidden = true;
     document.getElementById('gate-unlocked').hidden = false;
+    return true;
 }
 
 const codeForm = document.getElementById('code-form');
@@ -38,8 +69,8 @@ codeForm.addEventListener('submit', async (e) => {
     if (!code) return;
     try {
         const url = await decryptUrl(code);
-        sessionStorage.setItem('gfm-url', url);
-        unlock(url);
+        if (!unlock(url)) throw new Error('Invalid URL');
+        storage.set('gfm-url', url);
     } catch {
         codeError.hidden = false;
         codeForm.elements.code.select();
@@ -50,8 +81,8 @@ codeForm.elements.code.addEventListener('input', () => {
     codeError.hidden = true;
 });
 
-const saved = sessionStorage.getItem('gfm-url');
-if (saved) unlock(saved);
+const saved = storage.get('gfm-url');
+if (saved && !unlock(saved)) storage.remove('gfm-url');
 
 /* Interest form: post to Formspree via fetch for an inline thank-you.
    If fetch is unavailable or fails, the form falls back to a normal
