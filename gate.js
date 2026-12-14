@@ -43,21 +43,32 @@ const storage = {
     },
 };
 
-function isHttpsUrl(value) {
-    if (typeof value !== 'string' || !/^https:\/\/\S+$/.test(value)) return false;
+function parseHttpsUrl(value) {
+    if (
+        typeof value !== 'string' ||
+        /[\u0000-\u0020\u007f\s\\]/.test(value) ||
+        !/^https:\/\/[^/?#@\\]+(?:[/?#]|$)/.test(value)
+    ) {
+        return null;
+    }
     try {
-        return new URL(value).protocol === 'https:';
+        const parsed = new URL(value);
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname) {
+            return null;
+        }
+        return parsed.href;
     } catch {
-        return false;
+        return null;
     }
 }
 
 function unlock(url) {
-    if (!isHttpsUrl(url)) return false;
-    document.getElementById('cta-link').href = url;
+    const safeUrl = parseHttpsUrl(url);
+    if (!safeUrl) return null;
+    document.getElementById('cta-link').href = safeUrl;
     document.getElementById('gate-locked').hidden = true;
     document.getElementById('gate-unlocked').hidden = false;
-    return true;
+    return safeUrl;
 }
 
 const codeForm = document.getElementById('code-form');
@@ -69,8 +80,9 @@ codeForm.addEventListener('submit', async (e) => {
     if (!code) return;
     try {
         const url = await decryptUrl(code);
-        if (!unlock(url)) throw new Error('Invalid URL');
-        storage.set('gfm-url', url);
+        const safeUrl = unlock(url);
+        if (!safeUrl) throw new Error('Invalid URL');
+        storage.set('gfm-url', safeUrl);
     } catch {
         codeError.hidden = false;
         codeForm.elements.code.select();
