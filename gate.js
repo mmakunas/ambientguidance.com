@@ -23,32 +23,75 @@ async function decryptUrl(code) {
     return new TextDecoder().decode(plaintext);
 }
 
-function unlock(url) {
-    document.getElementById('cta-link').href = url;
+const CODE_ERROR_MSG = 'That code didn\u2019t work. Check it and try again.';
+const INTEREST_ERROR_MSG = 'Something went wrong. Please try again in a minute.';
+const INTEREST_THANKS_MSG = 'Thanks, we\u2019ll send you an access code when a spot opens up.';
+const INTEREST_TIMEOUT_MS = 15000;
+
+const liveSeq = new WeakMap();
+
+function announce(el, message) {
+    const seq = (liveSeq.get(el) || 0) + 1;
+    liveSeq.set(el, seq);
+    if (el.textContent === message && typeof requestAnimationFrame === 'function') {
+        el.textContent = '';
+        requestAnimationFrame(() => {
+            if (liveSeq.get(el) === seq) el.textContent = message;
+        });
+        return;
+    }
+    el.textContent = message;
+}
+
+function clearAnnouncement(el) {
+    liveSeq.set(el, (liveSeq.get(el) || 0) + 1);
+    el.textContent = '';
+}
+
+function unlock(url, moveFocus = false) {
+    const ctaLink = document.getElementById('cta-link');
+    ctaLink.href = url;
     document.getElementById('gate-locked').hidden = true;
     document.getElementById('gate-unlocked').hidden = false;
+    if (moveFocus) ctaLink.focus();
 }
 
 const codeForm = document.getElementById('code-form');
+const codeInput = codeForm.elements.code;
 const codeError = document.getElementById('code-error');
+
+function showCodeError() {
+    announce(codeError, CODE_ERROR_MSG);
+    codeInput.setAttribute('aria-invalid', 'true');
+    codeInput.setAttribute('aria-describedby', 'code-error');
+    codeInput.focus();
+    codeInput.select();
+}
+
+function clearCodeError() {
+    clearAnnouncement(codeError);
+    codeInput.removeAttribute('aria-invalid');
+    codeInput.removeAttribute('aria-describedby');
+}
 
 codeForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const code = codeForm.elements.code.value.trim().toLowerCase();
-    if (!code) return;
+    const code = codeInput.value.trim().toLowerCase();
+    if (!code) {
+        showCodeError();
+        return;
+    }
+    clearCodeError();
     try {
         const url = await decryptUrl(code);
         sessionStorage.setItem('gfm-url', url);
-        unlock(url);
+        unlock(url, true);
     } catch {
-        codeError.hidden = false;
-        codeForm.elements.code.select();
+        showCodeError();
     }
 });
 
-codeForm.elements.code.addEventListener('input', () => {
-    codeError.hidden = true;
-});
+codeInput.addEventListener('input', clearCodeError);
 
 const saved = sessionStorage.getItem('gfm-url');
 if (saved) unlock(saved);
@@ -58,31 +101,53 @@ if (saved) unlock(saved);
    POST to Formspree's hosted page. */
 
 const interestForm = document.getElementById('interest-form');
+const emailInput = interestForm.elements.email;
+const interestError = document.getElementById('interest-error');
+const interestThanks = document.getElementById('interest-thanks');
+
+emailInput.addEventListener('input', () => {
+    clearAnnouncement(interestError);
+});
 
 interestForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const button = interestForm.querySelector('button');
-    const errorEl = document.getElementById('interest-error');
+    if (button.disabled) return;
+    const formData = new FormData(interestForm);
+    emailInput.readOnly = true;
     button.disabled = true;
-    errorEl.hidden = true;
+    clearAnnouncement(interestError);
+    const options = {
+        method: 'POST',
+        body: formData,
+        headers: { Accept: 'application/json' },
+    };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        options.signal = AbortSignal.timeout(INTEREST_TIMEOUT_MS);
+    }
     let res;
     try {
-        res = await fetch(interestForm.action, {
-            method: 'POST',
-            body: new FormData(interestForm),
-            headers: { Accept: 'application/json' },
-        });
-    } catch {
-        // Network failure — fall back to a normal POST to Formspree's page.
+        res = await fetch(interestForm.action, options);
+    } catch (err) {
+        emailInput.readOnly = false;
         button.disabled = false;
+        if (err && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+            announce(interestError, INTEREST_ERROR_MSG);
+            interestError.focus();
+            return;
+        }
+        // Network failure — fall back to a normal POST to Formspree's page.
         interestForm.submit();
         return;
     }
+    emailInput.readOnly = false;
+    button.disabled = false;
     if (res.ok) {
         interestForm.hidden = true;
-        document.getElementById('interest-thanks').hidden = false;
+        announce(interestThanks, INTEREST_THANKS_MSG);
+        interestThanks.focus();
     } else {
-        button.disabled = false;
-        errorEl.hidden = false;
+        announce(interestError, INTEREST_ERROR_MSG);
+        interestError.focus();
     }
 });

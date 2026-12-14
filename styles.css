@@ -5,6 +5,7 @@
 :root {
     --bg: #f8f8ff;          /* off-white, faint lavender */
     --ink: #001959;         /* deep navy — headings + body */
+    --ink-soft: #5b6994;    /* muted navy — placeholders and footer link (5.10:1 on --bg) */
     --highlight-fg: #ccff00; /* highlighter yellow-green */
     --cta: #ff80c8;          /* hot pink CTA */
     --measure: 620px;        /* shared reading measure — column width */
@@ -63,9 +64,10 @@ main {
     /* Wordmark + logo must always sit on one line within the reading measure.
        "Ambient Guidance" in Jost 800 is ~9.0em wide; with the logo (1.357em)
        and gap (~0.16em) the row needs ~10.5em. Capping the font at measure/10.5
-       (~59px) keeps it on one line at the column's full width; the vw term
-       shrinks it together on narrower viewports. */
-    font-size: min(59px, 9vw);
+       (~59px) keeps it on one line at the column's full width; the calc term
+       shrinks it inside the gutters (with a 16px scrollbar allowance) on
+       narrower viewports. */
+    font-size: min(59px, calc((100vw - 2 * var(--gutter) - 16px) / 10.6));
 }
 
 .wordmark {
@@ -107,6 +109,19 @@ main {
 
 .copy p:last-child {
     margin-bottom: 0;
+}
+
+.copy a,
+.copy a:visited,
+.copy a:active {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.copy a:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
 }
 
 /* Inline highlights — the yellow-green marker effect.
@@ -156,6 +171,7 @@ mark {
     text-underline-offset: 2px;
     background-color: var(--cta);
     padding: 4px 10px;
+    text-align: center;
     transition: filter 0.15s ease;
 }
 
@@ -164,6 +180,21 @@ mark {
     filter: brightness(0.95);
     outline: 2px solid var(--ink);
     outline-offset: 2px;
+}
+
+/* Hide the decorative arrows when they would wrap onto their own line,
+   and tighten horizontal pill padding below 360px so the 16px label fits
+   on one line at 320px. */
+@media (max-width: 380px) {
+    .cta-arrow {
+        display: none;
+    }
+}
+
+@media (max-width: 359px) {
+    .cta {
+        padding: 4px 3px;
+    }
 }
 
 /* Gate — access-code unlock + interest capture. Same type system as the
@@ -237,8 +268,8 @@ mark {
 }
 
 .gate-form input::placeholder {
-    color: var(--ink);
-    opacity: 0.45;
+    color: var(--ink-soft);
+    opacity: 1;
 }
 
 .gate-form input:focus-visible {
@@ -283,6 +314,19 @@ mark {
     padding: 0 4px;
 }
 
+.gate-error:empty,
+.gate-thanks:empty {
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+}
+
+.gate-error:focus-visible,
+.gate-thanks:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+}
+
 .visually-hidden {
     position: absolute;
     width: 1px;
@@ -304,7 +348,7 @@ mark {
     pointer-events: none !important;
 }
 
-/* Footer — single privacy link, low contrast on purpose */
+/* Footer — single privacy link, muted navy above 4.5:1 */
 
 footer {
     max-width: calc(var(--measure) + 2 * var(--gutter));
@@ -315,15 +359,19 @@ footer {
 }
 
 footer a {
-    color: var(--ink);
-    opacity: 0.6;
+    color: var(--ink-soft);
     text-decoration: underline;
     text-underline-offset: 2px;
 }
 
 footer a:hover,
 footer a:focus-visible {
-    opacity: 1;
+    color: var(--ink);
+}
+
+footer a:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
 }
 
 /* Reduce motion: kill the only transition we have */

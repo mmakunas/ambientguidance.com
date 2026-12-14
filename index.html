@@ -52,7 +52,7 @@
                         <input type="password" id="code" name="code" placeholder="access code" required>
                         <button type="submit" class="gate-button">Unlock</button>
                     </form>
-                    <p id="code-error" class="gate-error" hidden>That code didn&rsquo;t work. Check it and try again.</p>
+                    <p id="code-error" class="gate-error" role="alert" tabindex="-1"></p>
                 </div>
 
                 <div class="gate-col">
@@ -63,8 +63,8 @@
                         <input type="text" name="_gotcha" class="honeypot" tabindex="-1" autocomplete="off" aria-hidden="true">
                         <button type="submit" class="gate-button">Register interest</button>
                     </form>
-                    <p id="interest-error" class="gate-error" hidden>Something went wrong. Please try again in a minute.</p>
-                    <p id="interest-thanks" class="gate-thanks" hidden>Thanks, we&rsquo;ll send you an access code when a spot opens up.</p>
+                    <p id="interest-error" class="gate-error" role="alert" tabindex="-1"></p>
+                    <p id="interest-thanks" class="gate-thanks" role="status" tabindex="-1"></p>
                 </div>
             </div>
 
