@@ -1,0 +1,11 @@
+{
+  "$schema": "https://github.com/garrytan/gstack/blob/main/docs/pregate.md#pregate-v1",
+  "strays": {
+    "allow": [
+      "robots.txt",
+      "sitemap.xml",
+      "og-card.png",
+      "apple-touch-icon.png"
+    ]
+  }
+}
