@@ -34,9 +34,12 @@ function announce(el, message) {
     const seq = (liveSeq.get(el) || 0) + 1;
     liveSeq.set(el, seq);
     if (el.textContent === message && typeof requestAnimationFrame === 'function') {
-        el.textContent = '';
         requestAnimationFrame(() => {
-            if (liveSeq.get(el) === seq) el.textContent = message;
+            if (liveSeq.get(el) !== seq) return;
+            el.textContent = '';
+            requestAnimationFrame(() => {
+                if (liveSeq.get(el) === seq) el.textContent = message;
+            });
         });
         return;
     }
@@ -48,7 +51,10 @@ function clearAnnouncement(el) {
     el.textContent = '';
 }
 
+let codeAttemptSeq = 0;
+
 function unlock(url, moveFocus = false) {
+    codeAttemptSeq += 1;
     const ctaLink = document.getElementById('cta-link');
     ctaLink.href = url;
     document.getElementById('gate-locked').hidden = true;
@@ -64,11 +70,15 @@ function showCodeError() {
     announce(codeError, CODE_ERROR_MSG);
     codeInput.setAttribute('aria-invalid', 'true');
     codeInput.setAttribute('aria-describedby', 'code-error');
-    codeInput.focus();
-    codeInput.select();
+    const active = document.activeElement;
+    if (!active || active === document.body || codeForm.contains(active)) {
+        codeInput.focus();
+        codeInput.select();
+    }
 }
 
 function clearCodeError() {
+    codeAttemptSeq += 1;
     clearAnnouncement(codeError);
     codeInput.removeAttribute('aria-invalid');
     codeInput.removeAttribute('aria-describedby');
@@ -78,15 +88,19 @@ codeForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const code = codeInput.value.trim().toLowerCase();
     if (!code) {
+        codeAttemptSeq += 1;
         showCodeError();
         return;
     }
     clearCodeError();
+    const attempt = codeAttemptSeq;
     try {
         const url = await decryptUrl(code);
+        if (attempt !== codeAttemptSeq) return;
         sessionStorage.setItem('gfm-url', url);
         unlock(url, true);
     } catch {
+        if (attempt !== codeAttemptSeq) return;
         showCodeError();
     }
 });
