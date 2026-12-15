@@ -16,8 +16,8 @@ const ARG_WARNING =
 
 function usage() {
     console.error('Usage:');
-    console.error('  node tools/encrypt-gate.mjs <access-code> <url>');
-    console.error('  node tools/encrypt-gate.mjs --verify [--file <path>] <access-code> [expected-url]');
+    console.error('  node tools/encrypt-gate.mjs [--] <access-code> <url>');
+    console.error('  node tools/encrypt-gate.mjs --verify [--file <path>] [--] <access-code> [expected-url]');
 }
 
 function validateCode(code) {
@@ -104,12 +104,20 @@ function equalSecretStrings(a, b) {
 
 const rawArgs = process.argv.slice(2);
 let verifyMode = false;
+let fileExplicit = false;
 let gateFile = DEFAULT_GATE_PATH;
+let endOfOptions = false;
 const positional = [];
 
 for (let i = 0; i < rawArgs.length; i += 1) {
     const arg = rawArgs[i];
-    if (arg === '--verify') {
+    if (endOfOptions) {
+        positional.push(arg);
+        continue;
+    }
+    if (arg === '--') {
+        endOfOptions = true;
+    } else if (arg === '--verify') {
         verifyMode = true;
     } else if (arg === '--file') {
         if (i + 1 >= rawArgs.length || !rawArgs[i + 1]) {
@@ -118,17 +126,24 @@ for (let i = 0; i < rawArgs.length; i += 1) {
             process.exit(1);
         }
         gateFile = resolve(rawArgs[i + 1]);
+        fileExplicit = true;
         i += 1;
     } else if (arg === '--help' || arg === '-h') {
         usage();
         process.exit(0);
     } else if (arg.startsWith('-')) {
-        console.error(`Error: unknown option ${arg}`);
+        console.error('Error: unknown option (use -- before a positional argument starting with -).');
         usage();
         process.exit(1);
     } else {
         positional.push(arg);
     }
+}
+
+if (fileExplicit && !verifyMode) {
+    console.error('Error: --file is only valid together with --verify.');
+    usage();
+    process.exit(1);
 }
 
 if (verifyMode) {

@@ -571,10 +571,16 @@ runStep('Metadata, CSP, and CNAME agreement', (errs) => {
     if (!csp) {
         errs.push('index.html missing Content-Security-Policy');
     } else {
-        const dirs = new Map(csp.split(';').map((p) => p.trim()).filter(Boolean).map((p) => {
-            const [k, ...vals] = p.split(/\s+/);
-            return [k.toLowerCase(), vals];
-        }));
+        const dirs = new Map();
+        for (const part of csp.split(';').map((p) => p.trim()).filter(Boolean)) {
+            const [rawKey, ...rawVals] = part.split(/\s+/);
+            const k = rawKey.toLowerCase();
+            if (dirs.has(k)) {
+                errs.push(`index.html CSP has duplicate directive ${k}`);
+                continue;
+            }
+            dirs.set(k, rawVals.map((v) => v.toLowerCase()));
+        }
         const expected = {
             'default-src': ["'self'"],
             'style-src': ["'self'", 'https://fonts.googleapis.com'],
@@ -586,13 +592,18 @@ runStep('Metadata, CSP, and CNAME agreement', (errs) => {
             'base-uri': ["'none'"],
             'object-src': ["'none'"],
         };
-        for (const [k, toks] of Object.entries(expected)) {
-            const got = dirs.get(k) || [];
-            for (const t of toks) if (!got.includes(t)) errs.push(`index.html CSP ${k} missing ${t}`);
+        for (const k of dirs.keys()) {
+            if (!(k in expected)) errs.push(`index.html CSP has unexpected directive ${k}`);
         }
-        const sc = dirs.get('script-src') || [];
-        if (sc.includes("'unsafe-inline'") || sc.includes("'unsafe-eval'")) {
-            errs.push('index.html CSP script-src must not allow unsafe-inline or unsafe-eval');
+        for (const [k, toks] of Object.entries(expected)) {
+            if (!dirs.has(k)) {
+                errs.push(`index.html CSP missing directive ${k}`);
+                continue;
+            }
+            const gotSet = new Set(dirs.get(k));
+            const expSet = new Set(toks);
+            for (const t of expSet) if (!gotSet.has(t)) errs.push(`index.html CSP ${k} missing ${t}`);
+            for (const t of gotSet) if (!expSet.has(t)) errs.push(`index.html CSP ${k} has unexpected token ${t}`);
         }
     }
 
@@ -668,12 +679,38 @@ runStep('Metadata, CSP, and CNAME agreement', (errs) => {
 // 4. Gate harness (tools/encrypt-gate.mjs + gate.js)
 await runAsyncStep('Gate harness (gate.js and encrypt-gate.mjs)', async () => {
     const realGateSrc = fs.readFileSync('gate.js', 'utf8');
+    const encryptToolSrc = fs.readFileSync('tools/encrypt-gate.mjs', 'utf8');
     const syntheticCode = 'synthetic-gate-check-code';
     const syntheticUrl = 'https://example.com/synthetic-gate-target';
+
+    // Validate real gate.js constants and PBKDF2_ITERATIONS parity without knowing the real code
+    const gateIter = /^const PBKDF2_ITERATIONS = (\d+);$/m.exec(realGateSrc)?.[1];
+    const toolIter = /^const PBKDF2_ITERATIONS = (\d+);$/m.exec(encryptToolSrc)?.[1];
+    assert.ok(gateIter && gateIter === toolIter, 'gate.js and tools/encrypt-gate.mjs PBKDF2_ITERATIONS must match');
+    const realVerify = spawnSync(process.execPath, ['tools/encrypt-gate.mjs', '--verify', 'definitely-wrong-code'], { encoding: 'utf8' });
+    assert.notEqual(realVerify.status, 0, 'real gate.js must fail decryption with a wrong code');
+    assert.match(realVerify.stderr, /did not decrypt/, `real gate.js constants failed structural validation: ${realVerify.stderr}`);
 
     for (const badCode of ['   ', 'UpperCase', ' padded']) {
         const res = spawnSync(process.execPath, ['tools/encrypt-gate.mjs', badCode, syntheticUrl], { encoding: 'utf8' });
         assert.notEqual(res.status, 0, `code ${JSON.stringify(badCode)} must be rejected`);
+    }
+    const badFileFlag = spawnSync(process.execPath, ['tools/encrypt-gate.mjs', '--file', 'gate.js', syntheticCode, syntheticUrl], { encoding: 'utf8' });
+    assert.notEqual(badFileFlag.status, 0, '--file without --verify must be rejected');
+    const badDashArg = spawnSync(process.execPath, ['tools/encrypt-gate.mjs', '--secret-dash-code', syntheticUrl], { encoding: 'utf8' });
+    assert.notEqual(badDashArg.status, 0, 'unknown dash option must fail');
+    assert.ok(!badDashArg.stderr.includes('secret-dash-code'), 'unknown option error must not echo secret-looking args');
+
+    const badUrls = [
+        'http://example.com/a',
+        'javascript:alert(1)',
+        'https://user:pass@example.com/a',
+        'https://example.com/a b',
+        'https://example.com\\a',
+    ];
+    for (const badUrl of badUrls) {
+        const r = spawnSync(process.execPath, ['tools/encrypt-gate.mjs', syntheticCode, badUrl], { encoding: 'utf8' });
+        assert.notEqual(r.status, 0, `encrypt must reject URL ${JSON.stringify(badUrl)}`);
     }
 
     const encRes = spawnSync(process.execPath, ['tools/encrypt-gate.mjs', syntheticCode, syntheticUrl], { encoding: 'utf8' });
@@ -705,6 +742,39 @@ await runAsyncStep('Gate harness (gate.js and encrypt-gate.mjs)', async () => {
         assert.ok(!okV.stdout.includes(syntheticCode) && !okV.stderr.includes(syntheticCode), '--verify must not print code');
         assert.notEqual(spawnSync(process.execPath, ['tools/encrypt-gate.mjs', '--verify', '--file', tmpGate, 'wrong-code'], { encoding: 'utf8' }).status, 0);
         assert.notEqual(spawnSync(process.execPath, ['tools/encrypt-gate.mjs', '--verify', '--file', tmpGate, syntheticCode, 'https://example.com/other'], { encoding: 'utf8' }).status, 0);
+        for (const badUrl of badUrls) {
+            const r = spawnSync(process.execPath, ['tools/encrypt-gate.mjs', '--verify', '--file', tmpGate, syntheticCode, badUrl], { encoding: 'utf8' });
+            assert.notEqual(r.status, 0, `--verify must reject expected URL ${JSON.stringify(badUrl)}`);
+        }
+
+        // Support -- end-of-options for leading-dash access codes
+        const dashCode = '-dash-code';
+        const dashEnc = spawnSync(process.execPath, ['tools/encrypt-gate.mjs', '--', dashCode, syntheticUrl], { encoding: 'utf8' });
+        assert.equal(dashEnc.status, 0, `-- encrypt failed: ${dashEnc.stderr}`);
+        const dashGate = path.join(tmpDir, 'dash-gate.js');
+        fs.writeFileSync(dashGate, realGateSrc
+            .replace(/^const SALT = '[^']+';$/m, /^const SALT = '[^']+';$/m.exec(dashEnc.stdout)[0])
+            .replace(/^const IV = '[^']+';$/m, /^const IV = '[^']+';$/m.exec(dashEnc.stdout)[0])
+            .replace(/^const CIPHERTEXT = '[^']+';$/m, /^const CIPHERTEXT = '[^']+';$/m.exec(dashEnc.stdout)[0]), 'utf8');
+        const dashVer = spawnSync(process.execPath, ['tools/encrypt-gate.mjs', '--verify', '--file', dashGate, '--', dashCode, syntheticUrl], { encoding: 'utf8' });
+        assert.equal(dashVer.status, 0, `-- verify failed: ${dashVer.stderr}`);
+
+        // readGateConstants failure-path fixtures
+        const badFixtures = [
+            ['bad-b64.js', syntheticGateSrc.replace(/^const SALT = '[^']+';$/m, "const SALT = 'not!valid!b64!';")],
+            ['bad-salt-len.js', syntheticGateSrc.replace(/^const SALT = '[^']+';$/m, "const SALT = 'AAAA';")],
+            ['bad-iv-len.js', syntheticGateSrc.replace(/^const IV = '[^']+';$/m, "const IV = 'AAAA';")],
+            ['bad-ct-len.js', syntheticGateSrc.replace(/^const CIPHERTEXT = '[^']+';$/m, "const CIPHERTEXT = 'AAAA';")],
+            ['bad-iter.js', syntheticGateSrc.replace(/^const PBKDF2_ITERATIONS = \d+;$/m, 'const PBKDF2_ITERATIONS = 1000;')],
+            ['missing-salt.js', syntheticGateSrc.replace(/^const SALT = '[^']+';$/m, '')],
+        ];
+        for (const [name, content] of badFixtures) {
+            const p = path.join(tmpDir, name);
+            fs.writeFileSync(p, content, 'utf8');
+            const r = spawnSync(process.execPath, ['tools/encrypt-gate.mjs', '--verify', '--file', p, syntheticCode], { encoding: 'utf8' });
+            assert.notEqual(r.status, 0, `readGateConstants must reject fixture ${name}`);
+            assert.doesNotMatch(r.stderr, /did not decrypt/, `fixture ${name} must fail validation before decrypt`);
+        }
     } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -846,7 +916,10 @@ else
     if [ "$rev_rc" -ne 0 ] || [ -z "$rev_list_out" ]; then
         bad "history TestFlight scan could not list commits (git rev-list exit $rev_rc)"
     else
-        mapfile -t all_commits <<< "$rev_list_out"
+        all_commits=()
+        while IFS= read -r c; do
+            [ -n "$c" ] && all_commits+=("$c")
+        done <<< "$rev_list_out"
         allowed_hits=0
         unexpected_hits=0
         idx=0

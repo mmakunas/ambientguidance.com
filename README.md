@@ -9,7 +9,7 @@ Static site for Ambient Guidance, currently serving the gated TestFlight landing
 
 ## Deploy path
 
-GitHub Pages serves the repository root directly from the `main` branch (`/`) with HTTPS enforced and the custom domain declared in `CNAME`. Merges to `main` publish automatically without a separate build workflow.
+GitHub Pages publishes the repository root from the `main` branch (`/`) using its legacy Pages build, with HTTPS enforced and the custom domain declared in `CNAME`. Merges to `main` publish automatically without a custom build workflow. Because the repository does not configure Jekyll exclusions (`_config.yml` / `.nojekyll`), legacy Pages may also render Markdown files such as `docs/gate.md` alongside `/` and `/rosie-demo/`—keep all repository docs free of secrets or private operational details.
 
 ## Checks
 

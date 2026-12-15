@@ -56,4 +56,4 @@ Review `og-card.png` (1200x630) by eye before committing any update. Text scanne
 
 ## Do not publish sensitive values
 
-Never print the gate `CIPHERTEXT`, the Formspree form `action` or endpoint ID, the TestFlight link, or the access code in any issue, pull request description, review comment, commit message, or report. Keep `CNAME` (`ambientguidance.com`) and GitHub Pages settings unchanged unless explicitly requested.
+This repository is public and published from `main` `/` via GitHub Pages (which can render Markdown files in the tree), so never commit private operational details here. Never print the gate `CIPHERTEXT`, the Formspree form `action` or endpoint ID, the TestFlight link, or the access code in any issue, pull request description, review comment, commit message, or report. Keep `CNAME` (`ambientguidance.com`) and GitHub Pages settings unchanged unless explicitly requested.
