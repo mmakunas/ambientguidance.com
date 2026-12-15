@@ -87,6 +87,7 @@ function parseHtml(html, fileLabel, errs) {
             if (j >= html.length) break;
             if (html[j] === '>') { j += 1; break; }
             if (html[j] === '/' && html[j + 1] === '>') { selfClosing = true; j += 2; break; }
+            if (html[j] === '/') { j += 1; continue; }
             const nameStart = j;
             while (j < html.length && !/[\s=/>]/.test(html[j])) j += 1;
             const attrName = html.slice(nameStart, j).toLowerCase();
@@ -402,22 +403,31 @@ runStep('CSS parse and contrast checks', (errs) => {
 
     const cssSrc = fs.readFileSync('styles.css', 'utf8');
     const rules = parseCss(cssSrc, 'styles.css');
-    for (const rel of htmlFiles) {
-        for (const css of parsedHtml.get(rel).styles) parseCss(css, `${rel} <style>`);
-    }
-
+    const styleDefinedVars = new Set();
     const rootVars = new Map();
     for (const r of rules) {
-        if (!r.inMedia && r.selectors.includes(':root')) {
-            for (const d of r.decls) if (d.prop.startsWith('--')) rootVars.set(d.prop, d.value);
+        for (const d of r.decls) {
+            if (!d.prop.startsWith('--')) continue;
+            styleDefinedVars.add(d.prop);
+            if (!r.inMedia && r.selectors.includes(':root')) rootVars.set(d.prop, d.value);
         }
     }
-    const cssChunks = [['styles.css', cssSrc], ...htmlFiles.flatMap((rel) =>
-        parsedHtml.get(rel).styles.map((s) => [`${rel} <style>`, s]))];
-    for (const [label, chunk] of cssChunks) {
+    const cssChunks = [['styles.css', cssSrc, styleDefinedVars]];
+    for (const rel of htmlFiles) {
+        const fileVars = new Set(styleDefinedVars);
+        const chunks = [];
+        for (const css of parsedHtml.get(rel).styles) {
+            for (const r of parseCss(css, `${rel} <style>`)) {
+                for (const d of r.decls) if (d.prop.startsWith('--')) fileVars.add(d.prop);
+            }
+            chunks.push(css);
+        }
+        for (const css of chunks) cssChunks.push([`${rel} <style>`, css, fileVars]);
+    }
+    for (const [label, chunk, allowedVars] of cssChunks) {
         const clean = chunk.replace(/\/\*[\s\S]*?\*\//g, '');
         for (const m of clean.matchAll(/var\(\s*(--[A-Za-z0-9_-]+)\s*([,)])/g)) {
-            if (m[2] === ')' && !rootVars.has(m[1])) errs.push(`${label}: undefined custom property ${m[1]}`);
+            if (m[2] === ')' && !allowedVars.has(m[1])) errs.push(`${label}: undefined custom property ${m[1]}`);
         }
     }
 
@@ -631,7 +641,7 @@ runStep('Metadata, CSP, and CNAME agreement', (errs) => {
         if (el.attrs.get('role') !== role) errs.push(`#${id} must have role="${role}"`);
         if (el.attrs.get('tabindex') !== '-1') errs.push(`#${id} must have tabindex="-1"`);
         const m = new RegExp(`<\\/${el.tag}\\s*>`, 'i').exec(idx.html.slice(el.endOfOpen));
-        if (!m || idx.html.slice(el.endOfOpen, el.endOfOpen + m.index).trim() !== '') {
+        if (!m || idx.html.slice(el.endOfOpen, el.endOfOpen + m.index) !== '') {
             errs.push(`#${id} must be rendered empty`);
         }
     }
@@ -895,7 +905,7 @@ step "No plaintext TestFlight link (working tree and full history)"
 needle="testflight.apple"".com"
 
 rc=0
-wt_hits="$(git grep -I -i -l --untracked -e "$needle" -- .)" || rc=$?
+wt_hits="$(git grep -F -I -i -l --untracked -e "$needle" -- .)" || rc=$?
 if [ "$rc" -eq 0 ]; then
     printf '%s\n' "$wt_hits"
     bad "plaintext TestFlight host found in working tree"
@@ -922,15 +932,17 @@ else
         done <<< "$rev_list_out"
         allowed_hits=0
         unexpected_hits=0
+        hist_scan_err=0
         idx=0
         batch_size=200
         while [ "$idx" -lt "${#all_commits[@]}" ]; do
             batch=("${all_commits[@]:$idx:$batch_size}")
             idx=$((idx + batch_size))
             hrc=0
-            hist_hits="$(git grep -I -i -l -e "$needle" "${batch[@]}" --)" || hrc=$?
+            hist_hits="$(git grep -F -I -i -l -e "$needle" "${batch[@]}" --)" || hrc=$?
             if [ "$hrc" -gt 1 ]; then
                 bad "history TestFlight scan could not run (git grep exit $hrc)"
+                hist_scan_err=1
                 break
             fi
             if [ "$hrc" -eq 0 ]; then
@@ -953,10 +965,12 @@ else
                 done <<< "$hist_hits"
             fi
         done
-        if [ "$unexpected_hits" -gt 0 ]; then
-            bad "unexpected TestFlight host in git history ($unexpected_hits hit(s))"
-        else
-            echo "Scanned ${#all_commits[@]} commits ($allowed_hits allowlisted historical hit(s), 0 unexpected)."
+        if [ "$hist_scan_err" -eq 0 ]; then
+            if [ "$unexpected_hits" -gt 0 ]; then
+                bad "unexpected TestFlight host in git history ($unexpected_hits hit(s))"
+            else
+                echo "Scanned ${#all_commits[@]} commits ($allowed_hits allowlisted historical hit(s), 0 unexpected)."
+            fi
         fi
     fi
 fi
