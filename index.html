@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Ambient Guidance</title>
     <meta name="description" content="GFM is the first product from Ambient Guidance — a WatchOS app for users with fragile attention that generates a MET-hours optimized walking route in under 3 seconds.">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; script-src 'self'; connect-src https://formspree.io; form-action https://formspree.io; base-uri 'none'; object-src 'none'">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -47,7 +49,7 @@
             <div id="gate-locked">
                 <div class="gate-col">
                     <h2>Have an access code?</h2>
-                    <form id="code-form" class="gate-form" autocomplete="off">
+                    <form id="code-form" class="gate-form" method="post" autocomplete="off">
                         <label class="visually-hidden" for="code">Access code</label>
                         <input type="password" id="code" name="code" placeholder="access code" required>
                         <button type="submit" class="gate-button">Unlock</button>
