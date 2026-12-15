@@ -5,7 +5,7 @@
 :root {
     --bg: #f8f8ff;          /* off-white, faint lavender */
     --ink: #001959;         /* deep navy — headings + body */
-    --ink-soft: #5b6994;    /* muted navy — placeholders and footer link (5.10:1 on --bg) */
+    --ink-soft: #5b6994;    /* muted navy — placeholders, privacy note, and footer link (5.10:1 on --bg) */
     --highlight-fg: #ccff00; /* highlighter yellow-green */
     --cta: #ff80c8;          /* hot pink CTA */
     --measure: 620px;        /* shared reading measure — column width */
@@ -201,6 +201,7 @@ mark {
    body copy; inputs and buttons use the mono/CTA language. */
 
 .gate {
+    --gate-gap: clamp(20px, 4vw, 40px);
     margin-top: clamp(16px, 3vh, 28px);
 }
 
@@ -209,7 +210,7 @@ mark {
    same baseline even if the columns ever differ in height. */
 #gate-locked {
     display: flex;
-    gap: clamp(20px, 4vw, 40px);
+    gap: var(--gate-gap);
     align-items: stretch;
 }
 
@@ -322,9 +323,34 @@ mark {
 }
 
 .gate-error:focus-visible,
-.gate-thanks:focus-visible {
+.gate-thanks:focus-visible,
+.gate-privacy:focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 2px;
+}
+
+.gate .gate-privacy {
+    font-size: 14px;
+    color: var(--ink-soft);
+    margin: 12px 0 0;
+}
+
+#gate-locked:not([hidden]) ~ .gate-privacy {
+    margin-left: calc(50% + var(--gate-gap) / 2);
+}
+
+#gate-locked[hidden] ~ .gate-privacy {
+    margin-top: 24px;
+}
+
+.gate-privacy:target {
+    color: var(--ink);
+}
+
+@media (max-width: 560px) {
+    #gate-locked:not([hidden]) ~ .gate-privacy {
+        margin-left: 0;
+    }
 }
 
 .visually-hidden {
