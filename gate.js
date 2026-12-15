@@ -23,10 +23,52 @@ async function decryptUrl(code) {
     return new TextDecoder().decode(plaintext);
 }
 
+const storage = {
+    get(key) {
+        try {
+            return sessionStorage.getItem(key);
+        } catch {
+            return null;
+        }
+    },
+    set(key, value) {
+        try {
+            sessionStorage.setItem(key, value);
+        } catch {}
+    },
+    remove(key) {
+        try {
+            sessionStorage.removeItem(key);
+        } catch {}
+    },
+};
+
+function parseHttpsUrl(value) {
+    if (
+        typeof value !== 'string' ||
+        /[\u0000-\u0020\u007f\s\\]/.test(value) ||
+        !/^https:\/\/[^/?#@\\]+(?:[/?#]|$)/.test(value)
+    ) {
+        return null;
+    }
+    try {
+        const parsed = new URL(value);
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname) {
+            return null;
+        }
+        return parsed.href;
+    } catch {
+        return null;
+    }
+}
+
 function unlock(url) {
-    document.getElementById('cta-link').href = url;
+    const safeUrl = parseHttpsUrl(url);
+    if (!safeUrl) return null;
+    document.getElementById('cta-link').href = safeUrl;
     document.getElementById('gate-locked').hidden = true;
     document.getElementById('gate-unlocked').hidden = false;
+    return safeUrl;
 }
 
 const codeForm = document.getElementById('code-form');
@@ -38,8 +80,9 @@ codeForm.addEventListener('submit', async (e) => {
     if (!code) return;
     try {
         const url = await decryptUrl(code);
-        sessionStorage.setItem('gfm-url', url);
-        unlock(url);
+        const safeUrl = unlock(url);
+        if (!safeUrl) throw new Error('Invalid URL');
+        storage.set('gfm-url', safeUrl);
     } catch {
         codeError.hidden = false;
         codeForm.elements.code.select();
@@ -50,8 +93,8 @@ codeForm.elements.code.addEventListener('input', () => {
     codeError.hidden = true;
 });
 
-const saved = sessionStorage.getItem('gfm-url');
-if (saved) unlock(saved);
+const saved = storage.get('gfm-url');
+if (saved && !unlock(saved)) storage.remove('gfm-url');
 
 /* Interest form: post to Formspree via fetch for an inline thank-you.
    If fetch is unavailable or fails, the form falls back to a normal
