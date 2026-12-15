@@ -79,7 +79,7 @@
                     <h2>Don&rsquo;t but want in?</h2>
                     <form id="interest-form" class="gate-form" action="https://formspree.io/f/xdavybvw" method="POST">
                         <label class="visually-hidden" for="email">Email</label>
-                        <input type="email" id="email" name="email" placeholder="you@example.com" required>
+                        <input type="email" id="email" name="email" placeholder="you@example.com" aria-describedby="privacy" required>
                         <input type="text" name="_gotcha" class="honeypot" tabindex="-1" autocomplete="off" aria-hidden="true">
                         <button type="submit" class="gate-button">Register interest</button>
                     </form>
@@ -93,11 +93,13 @@
                 <a class="cta" id="cta-link" href="#">GFM pre-Alpha on TestFlight</a>
                 <span class="cta-arrow" aria-hidden="true">←</span>
             </p>
+
+            <p id="privacy" class="gate-privacy" tabindex="-1">We use your email only to send you an access code when a spot opens. Formspree processes the form for us, and we keep your address until you ask us to delete it.</p>
         </section>
     </main>
 
     <footer>
-        <a href="https://www.makunas.com/gfm/privacy.html">Privacy</a>
+        <a href="#privacy">Privacy</a>
     </footer>
 
     <script src="gate.js"></script>
