@@ -33,3 +33,7 @@ The `site` GitHub Actions workflow (`.github/workflows/site.yml`) runs `bash scr
 ## Gate and operations
 
 See [docs/gate.md](docs/gate.md) for how the access-code gate works, how to rotate the code or destination link with a self-verifying round-trip, the offline-guessing caveat, Formspree ownership and quota, share-card review, and what must stay out of issues and reports.
+
+## Machine setup
+
+See [docs/machine-setup.md](docs/machine-setup.md) for what `.capy/setup.json` installs on the machines that work on this repository, what its "could not confirm" error means, and how to check the installed version.

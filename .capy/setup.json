@@ -2,7 +2,7 @@
   "$schema": "https://api.capy.ai/schemas/setup.v1.json",
   "format_version": 1,
   "scripts": {
-    "initialize": "set -euo pipefail\nrm -rf \"$HOME/.local/share/gstack\"\ngit clone --single-branch --depth 1 https://github.com/garrytan/gstack.git \"$HOME/.local/share/gstack\"\n\"$HOME/.local/share/gstack/bin/gstack-capy-install\" --require claude,codex,patch",
+    "initialize": "set -euo pipefail\nroot=\"$HOME/.local/share/gstack\"\nboot=\"$(mktemp -d)\"\ntrap 'rm -rf \"$boot\"' EXIT\nrm -rf \"$root\"\ngit clone --single-branch --branch stable --depth 1 https://github.com/garrytan/gstack.git \"$boot/gstack\"\nexport GSTACK_CAPY_ROOT=\"$root\" GSTACK_UPDATE_CHANNEL=stable\nbash \"$boot/gstack/capy/skill/gstack/scripts/install.sh\" --require claude,codex,patch\nbash \"$root/capy/skill/gstack/scripts/install.sh\" --require claude,codex,patch\nversion=\"$(cat \"$root/VERSION\")\"\nhead=\"$(git -C \"$root\" rev-parse HEAD)\"\nif ! git -C \"$root\" ls-remote origin \"refs/tags/v$version\" \"refs/tags/v$version^{}\" | grep \"^$head\" >/dev/null; then\n  echo \"setup: could not confirm that gstack $version ($head) is the release tagged v$version\" >&2\n  exit 1\nfi",
     "refresh": "set -euo pipefail\ntrue"
   },
   "commands": [
