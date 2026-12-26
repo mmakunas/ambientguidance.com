@@ -19,9 +19,14 @@ setup: could not confirm that gstack <version> (<commit>) is the release tagged 
 
 The last step of `initialize` compares the installed commit with gstack's release tag for that version. It stops the build when they differ or when it cannot read the tag, so an unreleased gstack never reaches a new machine this way.
 
-Look further up in the same build log for a line that ends in `following main`. If there is one, gstack's installer could not use the stable release and took `main`. The line gives the reason, such as a missing release tag or a release below the supported minimum. Build again once gstack has published a release that fixes it.
+Take the version and commit from the error, and look the tag up in gstack's repository:
 
-If there is no such line, the tag most likely could not be read from GitHub. Build again.
+```bash
+git ls-remote https://github.com/garrytan/gstack.git "refs/tags/v<version>" "refs/tags/v<version>^{}"
+```
+
+- If the commit is listed, it is the release and the build could not read the tag. Build again.
+- If the commit is not listed, the installed gstack was not a release. Look further up in the build log for a line that ends in `following main`, which means the installer took `main` and gives the reason. If the reason is a failed read from gstack's repository, build again. In every other case, wait until gstack publishes its next release, then build again.
 
 Keep the check in place. Without it, the build would pass with an unreleased gstack.
 
