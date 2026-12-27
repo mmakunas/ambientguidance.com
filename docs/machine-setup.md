@@ -17,16 +17,20 @@ The setup names no version, so each new machine or image gets the release that i
 setup: could not confirm that gstack <version> (<commit>) is the release tagged v<version>
 ```
 
-The last step of `initialize` compares the installed commit with gstack's release tag for that version. It stops the build when they differ or when it cannot read the tag, so an unreleased gstack never reaches a new machine this way.
+The last step of `initialize` compares the installed commit with gstack's release tag for that version. It stops the build for one of two reasons, so an unreleased gstack never reaches a new machine this way:
 
-Take the version and commit from the error, and look the tag up in gstack's repository:
+- The tag lookup failed, for example because GitHub could not be reached.
+- The tag is missing or points at another commit, so the installed gstack is not a release.
+
+To see which one it is, take the version and commit from the error and run:
 
 ```bash
 git ls-remote https://github.com/garrytan/gstack.git "refs/tags/v<version>" "refs/tags/v<version>^{}"
 ```
 
-- If the commit is listed, it is the release and the build could not read the tag. Build again.
-- If the commit is not listed, the installed gstack was not a release. Look further up in the build log for a line that ends in `following main`, which means the installer took `main` and gives the reason. If the reason is a failed read from gstack's repository, build again. In every other case, wait until gstack publishes its next release, then build again.
+- If it prints an error that starts with `fatal:`, the lookup fails here too, and that says nothing about the tag. Run it again until it gets an answer.
+- If it lists the commit, the tag is right and the lookup failed during the build. Build again.
+- If it prints nothing, or lines without the commit, the tag is missing or points at another commit. Look further up in the build log for a line that ends in `following main`, which means the installer took `main` and gives the reason. If the reason is a failed read from gstack's repository, build again. In every other case, wait until gstack publishes its next release, then build again.
 
 Keep the check in place. Without it, the build would pass with an unreleased gstack.
 
